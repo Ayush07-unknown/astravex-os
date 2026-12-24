@@ -1,0 +1,62 @@
+# Core & Kernel
+base
+linux
+linux-firmware
+amd-ucode
+intel-ucode
+mkinitcpio-archiso
+systemd-sysvcompat
+
+# Boot & Filesystems
+dosfstools
+e2fsprogs
+btrfs-progs
+ntfs-3g
+efibootmgr
+syslinux
+mtools
+squashfs-tools
+zram-generator
+
+# Network (NetworkManager only, no systemd-networkd conflict)
+networkmanager
+network-manager-applet
+wpa_supplicant
+dhclient
+
+# Audio (PipeWire + WirePlumber only, no PulseAudio)
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+
+# Display Server & XFCE Desktop (X11 v1.0)
+xorg-server
+xorg-xinit
+lightdm
+lightdm-gtk-greeter
+xfce4-session
+xfwm4
+xfce4-panel
+xfdesktop
+xfce4-settings
+xfce4-terminal
+xfce4-notifyd
+xfce4-power-manager
+xfce4-appfinder
+xfce4-whiskermenu-plugin
+xfce4-docklike-plugin
+thunar
+thunar-archive-plugin
+file-roller
+
+# Essentials
+firefox
+mousepad
+git
+nano
+sudo
+curl
+wget
+htop
+fastfetch
