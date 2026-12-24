@@ -1,0 +1,102 @@
+name: Build ASTRAVEX ISO
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+# Keep the ISO under GitHub's 2 GiB asset limit.
+# If your profile grows past this, strip packages or compress with zstd -19.
+env:
+  ISO_NAME: astravex.iso
+  PROFILE_DIR: profile
+  MAX_ASSET_BYTES: 2147483648   # 2 GiB
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ISO (archlinux container)
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      options: --privileged
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install archiso + deps
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm archiso dosfstools e2fsprogs squashfstools \
+                                  grub efibootmgr mtools cdrtools libisoburn \
+                                  git curl wget
+
+      - name: Prepare archiso profile
+        run: |
+          if [ ! -d "$PROFILE_DIR" ]; then
+            echo "::error::Profile directory '$PROFILE_DIR' not found in repo."
+            exit 1
+          fi
+          cp -r "$PROFILE_DIR" /tmp/astravex-profile
+
+      - name: Build ISO with mkarchiso
+        run: |
+          mkdir -p out
+          mkarchiso -v -w /tmp/work -o out /tmp/astravex-profile
+
+      - name: Locate ISO artifact
+        id: locate
+        run: |
+          set -e
+          ISO=$(find out -maxdepth 2 -type f -name '*.iso' | head -n 1)
+          if [ -z "$ISO" ]; then
+            echo "::error::No ISO produced by mkarchiso."
+            ls -lah out || true
+            exit 1
+          fi
+          echo "iso=$ISO" >> "$GITHUB_OUTPUT"
+          echo "Found ISO: $ISO"
+          ls -lah "$ISO"
+
+      - name: Enforce 2 GiB asset limit
+        run: |
+          ISO="${{ steps.locate.outputs.iso }}"
+          SIZE=$(stat -c%s "$ISO")
+          echo "ISO size: $SIZE bytes (limit $MAX_ASSET_BYTES)"
+          if [ "$SIZE" -gt "$MAX_ASSET_BYTES" ]; then
+            echo "::error::ISO exceeds GitHub's 2 GiB release asset limit."
+            echo "Consider: strip packages, compress with zstd, or split into parts."
+            exit 1
+          fi
+
+      - name: Generate SHA256SUMS
+        run: |
+          ISO="${{ steps.locate.outputs.iso }}"
+          (cd "$(dirname "$ISO")" && sha256sum "$(basename "$ISO")") > out/SHA256SUMS
+          cat out/SHA256SUMS
+
+      - name: Upload ISO artifact
+        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: astravex-iso
+          path: |
+            out/*.iso
+            out/SHA256SUMS
+          retention-days: 14
+
+      - name: Create GitHub Release + upload assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/*.iso
+            out/SHA256SUMS
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

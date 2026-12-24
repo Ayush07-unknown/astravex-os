@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ASTRAVEX OS — Explore Beyond the Known</title>
+<meta name="description" content="ASTRAVEX OS — an Archiso-based Linux distribution engineered for coding, cybersecurity, and AI workloads. Light enough to launch anywhere." />
+<meta name="theme-color" content="#080B14" />
+<style>
+  :root{
+    --bg-0:#080B14;
+    --bg-1:#101827;
+    --bg-2:#16203a;
+    --cyan:#36D6F5;
+    --violet:#9366F5;
+    --text:#EAF2FF;
+    --muted:#8a96ad;
+    --border:rgba(234,242,255,.08);
+    --glow-c:0 0 24px rgba(54,214,245,.35);
+    --glow-v:0 0 24px rgba(147,102,245,.35);
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"JetBrains Mono",monospace;
+    --sans:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg-0);color:var(--text);font-family:var(--sans);line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre,.mono{font-family:var(--mono)}
+
+  /* Ambient background */
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(54,214,245,.12), transparent 60%),
+      radial-gradient(700px 500px at 100% 10%, rgba(147,102,245,.14), transparent 60%),
+      radial-gradient(600px 400px at 50% 110%, rgba(54,214,245,.08), transparent 60%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.35;
+    background-image:
+      linear-gradient(rgba(234,242,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(234,242,255,.04) 1px, transparent 1px);
+    background-size:42px 42px;
+    mask-image:radial-gradient(ellipse at 50% 30%, black 30%, transparent 80%);
+  }
+
+  .wrap{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:0 24px}
+
+  /* Nav */
+  header.nav{
+    position:sticky;top:0;z-index:10;backdrop-filter:blur(10px);
+    background:linear-gradient(180deg, rgba(8,11,20,.85), rgba(8,11,20,.55));
+    border-bottom:1px solid var(--border);
+  }
+  .nav-inner{display:flex;align-items:center;justify-content:space-between;padding:14px 0}
+  .brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.5px}
+  .brand .logo{
+    width:28px;height:28px;border-radius:8px;
+    background:conic-gradient(from 210deg, var(--cyan), var(--violet), var(--cyan));
+    box-shadow:var(--glow-c);
+    position:relative;
+  }
+  .brand .logo::after{
+    content:"";position:absolute;inset:4px;border-radius:5px;background:var(--bg-0);
+  }
+  .brand .name{font-family:var(--mono);font-size:14px}
+  .brand .name b{color:var(--cyan)}
+  nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0;font-size:14px;color:var(--muted)}
+  nav a{color:var(--muted)}
+  nav a:hover{color:var(--text);text-decoration:none}
+
+  /* Hero */
+  .hero{padding:96px 0 56px;text-align:center}
+  .tag{
+    display:inline-flex;align-items:center;gap:8px;
+    padding:6px 12px;border-radius:999px;
+    background:rgba(54,214,245,.08);border:1px solid rgba(54,214,245,.25);
+    color:var(--cyan);font-family:var(--mono);font-size:12px;letter-spacing:.5px;
+  }
+  .tag .dot{width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:var(--glow-c)}
+  h1{
+    font-size:clamp(36px,6vw,64px);line-height:1.05;margin:22px 0 16px;
+    font-weight:800;letter-spacing:-.02em;
+    background:linear-gradient(90deg, #EAF2FF 0%, #36D6F5 50%, #9366F5 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .lead{color:var(--muted);max-width:720px;margin:0 auto;font-size:18px}
+  .cta{display:flex;gap:12px;justify-content:center;margin-top:32px;flex-wrap:wrap}
+  .btn{
+    display:inline-flex;align-items:center;gap:10px;
+    padding:12px 20px;border-radius:10px;font-weight:600;font-size:14px;
+    border:1px solid transparent;transition:transform .15s ease, box-shadow .2s ease;
+  }
+  .btn-primary{
+    background:linear-gradient(135deg,var(--cyan),var(--violet));color:#08101c;
+    box-shadow:0 8px 30px rgba(54,214,245,.25), 0 2px 0 rgba(255,255,255,.15) inset;
+  }
+  .btn-primary:hover{transform:translateY(-1px);text-decoration:none}
+  .btn-ghost{background:rgba(234,242,255,.04);color:var(--text);border-color:var(--border)}
+  .btn-ghost:hover{background:rgba(234,242,255,.08);text-decoration:none}
+
+  /* RAM badge */
+  .ram-badge{
+    display:inline-flex;align-items:center;gap:10px;margin:28px auto 0;
+    padding:10px 16px;border-radius:12px;
+    background:linear-gradient(135deg, rgba(54,214,245,.10), rgba(147,102,245,.10));
+    border:1px solid rgba(147,102,245,.35);
+    font-family:var(--mono);font-size:13px;color:var(--text);
+  }
+  .ram-badge .pill{
+    padding:3px 8px;border-radius:6px;background:rgba(147,102,245,.2);color:#d6c4ff;
+    font-size:11px;letter-spacing:.5px;
+  }
+
+  /* Section headings */
+  section{padding:56px 0}
+  .section-title{
+    display:flex;align-items:center;gap:12px;margin:0 0 28px;
+    font-family:var(--mono);font-size:13px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;
+  }
+  .section-title::before{content:"";width:22px;height:1px;background:var(--cyan)}
+
+  /* Module cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  @media (max-width:860px){.cards{grid-template-columns:1fr}}
+  .card{
+    position:relative;padding:26px;border-radius:16px;
+    background:linear-gradient(180deg, var(--bg-1), var(--bg-0));
+    border:1px solid var(--border);overflow:hidden;
+    transition:transform .2s ease, border-color .2s ease;
+  }
+  .card:hover{transform:translateY(-3px);border-color:rgba(54,214,245,.35)}
+  .card::before{
+    content:"";position:absolute;inset:-1px;border-radius:16px;pointer-events:none;
+    background:linear-gradient(135deg, rgba(54,214,245,.35), transparent 40%, rgba(147,102,245,.35));
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask-composite:exclude;padding:1px;opacity:.5;
+  }
+  .card .icon{
+    width:44px;height:44px;border-radius:12px;display:grid;place-items:center;
+    background:rgba(54,214,245,.10);border:1px solid rgba(54,214,245,.25);color:var(--cyan);
+    margin-bottom:16px;
+  }
+  .card.cyber .icon{background:rgba(147,102,245,.10);border-color:rgba(147,102,245,.3);color:var(--violet)}
+  .card.ai .icon{background:linear-gradient(135deg,rgba(54,214,245,.15),rgba(147,102,245,.15));border-color:rgba(234,242,255,.15);color:var(--text)}
+  .card h3{margin:0 0 8px;font-size:20px}
+  .card p{margin:0 0 14px;color:var(--muted);font-size:14.5px}
+  .card ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
+  .card ul li{margin:4px 0}
+
+  /* Download / SHA */
+  .download{
+    display:grid;grid-template-columns:1.2fr 1fr;gap:18px;
+  }
+  @media (max-width:860px){.download{grid-template-columns:1fr}}
+  .panel{
+    background:var(--bg-1);border:1px solid var(--border);border-radius:16px;padding:22px;
+  }
+  .panel h3{margin:0 0 6px;font-size:18px}
+  .panel .muted{color:var(--muted);font-size:13.5px;margin:0 0 16px}
+  .sha{
+    font-family:var(--mono);font-size:12.5px;word-break:break-all;
+    background:var(--bg-0);border:1px dashed rgba(234,242,255,.15);
+    padding:12px;border-radius:10px;color:#cfd8ea;
+  }
+  .sha .label{color:var(--muted);font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px;display:block}
+
+  /* Footer */
+  footer{padding:36px 0 56px;color:var(--muted);font-size:13px;border-top:1px solid var(--border);margin-top:40px}
+  footer .row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div class="name">ASTRA<b>VEX</b> OS</div>
+    </div>
+    <nav>
+      <ul>
+        <li><a href="#modules">Modules</a></li>
+        <li><a href="#download">Download</a></li>
+        <li><a href="https://github.com/" target="_blank" rel="noopener">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <span class="tag"><span class="dot"></span> Archiso-based · Rolling · x86_64</span>
+    <h1>Explore Beyond the Known.</h1>
+    <p class="lead">
+      ASTRAVEX OS is a purpose-built Arch Linux distribution engineered for
+      <b style="color:var(--cyan)">software development</b>,
+      <b style="color:var(--violet)">offensive &amp; defensive security</b>, and
+      <b style="color:var(--text)">local AI workloads</b> — light enough to launch anywhere.
+    </p>
+
+    <div class="cta">
+      <a class="btn btn-primary" href="#download">⬇ Download ISO</a>
+      <a class="btn btn-ghost" href="https://github.com/" target="_blank" rel="noopener">☆ Star on GitHub</a>
+    </div>
+
+    <div class="ram-badge" title="RAM budget target">
+      <span class="pill">RAM</span>
+      <span>~750–800 MB idle · 4–8 GB target PCs · Modular up to 1.0–1.5 GB idle with extras</span>
+    </div>
+  </section>
+
+  <section id="modules">
+    <h2 class="section-title">Core Modules</h2>
+    <div class="cards">
+
+      <article class="card coding">
+        <div class="icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        </div>
+        <h3>mod-coding</h3>
+        <p>A full-stack developer workstation, pre-tuned and ready to ship.</p>
+        <ul>
+          <li>gcc / clang / rust / go / node / python toolchains</li>
+          <li>Neovim, Helix, VS Code OSS, JetBrains Toolbox</li>
+          <li>Docker, Podman, kubectl, Terraform</li>
+          <li>Git, lazygit, ripgrep, fd, fzf</li>
+        </ul>
+      </article>
+
+      <article class="card cyber">
+        <div class="icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h3>mod-cybersec</h3>
+        <p>Red-team, blue-team, and DFIR tools — curated from the Arch userland. BlackArch strictly opt-in.</p>
+        <ul>
+          <li>nmap, masscan, wireshark, burpsuite, ghidra</li>
+          <li>metasploit, hashcat, john, sqlmap, nuclei</li>
+          <li>volatility3, autopsy, sleuthkit, yara</li>
+          <li>Isolated VMs via QEMU/KVM + libvirt</li>
+        </ul>
+      </article>
+
+      <article class="card ai">
+        <div class="icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v6M12 17v6M4.2 4.2l4.3 4.3M15.5 15.5l4.3 4.3M1 12h6M17 12h6M4.2 19.8l4.3-4.3M15.5 8.5l4.3-4.3"/></svg>
+        </div>
+        <h3>mod-ai</h3>
+        <p>Local-first inference and training stack. Services off by default — heavy LLM/GPU workloads launch on-demand.</p>
+        <ul>
+          <li>PyTorch, TensorFlow, JAX, CUDA 12.x, ROCm</li>
+          <li>ollama, llama.cpp, vLLM, text-generation-webui</li>
+          <li>JupyterLab, VS Code + Python/C++ extensions</li>
+          <li>Docker + NVIDIA Container Toolkit</li>
+          <li>Large models &amp; GPU daemons opt-in (keeps idle RAM lean)</li>
+        </ul>
+      </article>
+
+    </div>
+  </section>
+
+  <section id="download">
+    <h2 class="section-title">Download &amp; Verify</h2>
+    <div class="download">
+
+      <div class="panel">
+        <h3>Latest Release</h3>
+        <p class="muted">
+          Grab the most recent ISO from GitHub Releases. Builds are produced by
+          <code>mkarchiso</code> inside the official <code>archlinux</code> container.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn btn-primary" id="dl-latest"
+             href="https://github.com/OWNER/REPO/releases/latest"
+             target="_blank" rel="noopener">
+            ⬇ astravex-latest.iso
+          </a>
+          <a class="btn btn-ghost"
+             href="https://github.com/OWNER/REPO/releases"
+             target="_blank" rel="noopener">
+            All releases
+          </a>
+        </div>
+        <p class="muted" style="margin-top:16px">
+          Replace <code>OWNER/REPO</code> with your GitHub path. The workflow
+          auto-uploads the ISO and <code>SHA256SUMS</code> on every tagged release.
+        </p>
+      </div>
+
+      <div class="panel">
+        <h3>Integrity Check</h3>
+        <p class="muted">Always verify the checksum before booting.</p>
+        <div class="sha">
+          <span class="label">Status</span>
+          <code>Pending v0.1.0-alpha release</code>
+        </div>
+        <p class="muted" style="margin-top:14px;font-size:12.5px">
+          Once published, verify with:
+          <code style="color:var(--cyan)">sha256sum -c SHA256SUMS</code>
+        </p>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap row">
+    <div>© 2026 ASTRAVEX OS · Built on Arch Linux</div>
+    <div class="mono" style="color:var(--muted)">EXPLORE. EXPERIMENT. EVOLVE.</div>
+  </div>
+</footer>
+
+<script>
+  // Replace OWNER/REPO dynamically if served from GitHub Pages
+  (function(){
+    const host = location.hostname;
+    if (host.endsWith('github.io')) {
+      const parts = location.pathname.split('/').filter(Boolean);
+      const repo = parts[0] || '';
+      const owner = host.replace('.github.io','');
+      document.querySelectorAll('a[href*="github.com/OWNER/REPO"]').forEach(a=>{
+        a.href = a.getAttribute('href').replace('OWNER/REPO', `${owner}/${repo}`);
+      });
+    }
+  })();
+</script>
+
+</body>
+</html>
