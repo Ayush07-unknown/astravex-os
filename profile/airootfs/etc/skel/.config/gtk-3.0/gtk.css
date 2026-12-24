@@ -1,0 +1,41 @@
+/* ASTRAVEX OS — Blazar Deep Space Panel & Dock */
+.xfce4-panel {
+  background-color: rgba(16, 24, 39, 0.88);
+  color: #EAF2FF;
+  border-bottom: 1px solid rgba(54, 214, 245, 0.28);
+  font-weight: 500;
+}
+
+.xfce4-panel button {
+  border-radius: 8px;
+  margin: 2px 2px;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.xfce4-panel button:hover {
+  background-color: rgba(54, 214, 245, 0.16);
+}
+
+.xfce4-panel button:checked,
+.xfce4-panel button:active {
+  background-color: rgba(147, 102, 245, 0.25);
+  border-bottom: 2px solid #36D6F5;
+}
+
+/* Floating dock borders */
+#docklike-plugin button {
+  border-radius: 10px;
+  padding: 4px;
+}
+
+#docklike-plugin button:hover {
+  background-color: rgba(54, 214, 245, 0.18);
+}
+
+/* Crisp notification & tooltip styling */
+tooltip {
+  background-color: #080B14;
+  color: #EAF2FF;
+  border: 1px solid rgba(54, 214, 245, 0.45);
+  border-radius: 8px;
+}
