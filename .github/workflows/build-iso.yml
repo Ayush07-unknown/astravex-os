@@ -70,6 +70,16 @@ jobs:
           systemctl enable NetworkManager.service || true
           EOF
           chmod +x profile/airootfs/root/astravex-setup.sh
+
+      - name: Prepare ASTRAVEX profile in /tmp
+        run: |
+          set -e
+          rm -rf /tmp/astravex-profile /tmp/work
+          cp -r profile /tmp/astravex-profile
+          mkdir -p /tmp/astravex-profile/airootfs/etc/sudoers.d
+          printf '%s\n' '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' > /tmp/astravex-profile/airootfs/etc/sudoers.d/wheel
+          chmod 750 /tmp/astravex-profile/airootfs/etc/sudoers.d
+          chmod 440 /tmp/astravex-profile/airootfs/etc/sudoers.d/wheel
               
       - name: Build ISO with mkarchiso
         run: |
