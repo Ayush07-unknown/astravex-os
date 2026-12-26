@@ -29,61 +29,82 @@ jobs:
 
       - name: Install archiso + deps
         run: |
+          set -e
           pacman -Syu --noconfirm
           pacman -S --noconfirm archiso dosfstools e2fsprogs squashfs-tools \
                                   grub efibootmgr mtools cdrtools libisoburn \
                                   git curl wget
 
-      - name: Prepare archiso profile
+      - name: Prepare and normalize ASTRAVEX profile
         run: |
+          set -e
           if [ ! -d "$PROFILE_DIR" ]; then
             echo "::error::Profile directory '$PROFILE_DIR' not found in repo."
             exit 1
           fi
+
+          rm -rf /tmp/astravex-profile /tmp/work out
+          mkdir -p out
           cp -r "$PROFILE_DIR" /tmp/astravex-profile
 
-      - name: Configure systemd symlinks
-        run: |
-          mkdir -p profile/airootfs/etc/systemd/system/multi-user.target.wants
-          ln -sf /usr/lib/systemd/system/NetworkManager.service profile/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
-          ln -sf /usr/lib/systemd/system/lightdm.service profile/airootfs/etc/systemd/system/display-manager.service
-          ln -sf /usr/lib/systemd/system/graphical.target profile/airootfs/etc/systemd/system/default.target
+          # Normalize CRLF -> LF on text configs/scripts inside the staged profile
+          find /tmp/astravex-profile -type f \
+            \( -name "*.sh" -o -name "*.conf" -o -name "*.desktop" -o -name "*.service" -o -name "hostname" -o -name "profiledef.sh" -o -name "packages.x86_64" \) \
+            -exec sed -i 's/\r$//' {} +
 
-      - name: Configure ASTRAVEX user, sudo, and services
-        run: |
-          set -e
-          mkdir -p profile/airootfs/root profile/airootfs/etc/systemd/system
-          ln -sf /usr/lib/systemd/system/lightdm.service profile/airootfs/etc/systemd/system/display-manager.service
-          tee profile/airootfs/root/astravex-setup.sh >/dev/null <<'EOF'
-          #!/usr/bin/env bash
-          set -e
-          id astravex &>/dev/null || useradd -m -G wheel,audio,video,storage -s /bin/bash astravex
-          echo "astravex:astravex" | chpasswd
-          mkdir -p /home/astravex/.config/autostart
-          cp -rn /etc/skel/. /home/astravex/
-          chown -R astravex:astravex /home/astravex
-          mkdir -p /etc/sudoers.d
-          echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/wheel
-          chmod 440 /etc/sudoers.d/wheel
-          ln -sf /usr/share/zoneinfo/Asia/Kolkata /etc/localtime
-          systemctl enable lightdm.service || true
-          systemctl enable NetworkManager.service || true
-          EOF
-          chmod +x profile/airootfs/root/astravex-setup.sh
+          # Keep machine-id at 0 bytes so systemd skips text firstboot prompts
+          : > /tmp/astravex-profile/airootfs/etc/machine-id
 
-      - name: Prepare ASTRAVEX profile in /tmp
-        run: |
-          set -e
-          rm -rf /tmp/astravex-profile /tmp/work
-          cp -r profile /tmp/astravex-profile
+          # Sudoers drop-in for wheel group (permissions also match archiso expectations)
           mkdir -p /tmp/astravex-profile/airootfs/etc/sudoers.d
           printf '%s\n' '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' > /tmp/astravex-profile/airootfs/etc/sudoers.d/wheel
           chmod 750 /tmp/astravex-profile/airootfs/etc/sudoers.d
           chmod 440 /tmp/astravex-profile/airootfs/etc/sudoers.d/wheel
-              
+
+          # Systemd symlinks for graphical boot + LightDM + NetworkManager
+          mkdir -p /tmp/astravex-profile/airootfs/etc/systemd/system/multi-user.target.wants
+          ln -sf /usr/lib/systemd/system/NetworkManager.service \
+            /tmp/astravex-profile/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
+          ln -sf /usr/lib/systemd/system/lightdm.service \
+            /tmp/astravex-profile/airootfs/etc/systemd/system/display-manager.service
+          ln -sf /usr/lib/systemd/system/graphical.target \
+            /tmp/astravex-profile/airootfs/etc/systemd/system/default.target
+
+          # Fallback one-shot service to provision astravex:astravex before LightDM if missing
+          mkdir -p /tmp/astravex-profile/airootfs/etc/systemd/system /tmp/astravex-profile/airootfs/usr/local/bin
+          cat <<'EOF' > /tmp/astravex-profile/airootfs/etc/systemd/system/astravex-init.service
+          [Unit]
+          Description=ASTRAVEX First-Time User Setup
+          Before=display-manager.service
+          ConditionPathExists=!/etc/astravex-initialized
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/bin/astravex-init
+          RemainAfterExit=yes
+
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+
+          cat <<'EOF' > /tmp/astravex-profile/airootfs/usr/local/bin/astravex-init
+          #!/usr/bin/env bash
+          set -e
+          id astravex >/dev/null 2>&1 || useradd -m -G wheel,audio,video,storage -s /bin/bash astravex
+          echo "astravex:astravex" | chpasswd
+          mkdir -p /home/astravex/.config/autostart
+          cp -rn /etc/skel/. /home/astravex/
+          chown -R astravex:astravex /home/astravex
+          ln -sf /usr/share/zoneinfo/Asia/Kolkata /etc/localtime
+          touch /etc/astravex-initialized
+          EOF
+          chmod 755 /tmp/astravex-profile/airootfs/usr/local/bin/astravex-init
+          ln -sf /etc/systemd/system/astravex-init.service \
+            /tmp/astravex-profile/airootfs/etc/systemd/system/multi-user.target.wants/astravex-init.service
+
       - name: Build ISO with mkarchiso
         run: |
-          mkdir -p out
+          set -e
           mkarchiso -v -w /tmp/work -o out /tmp/astravex-profile
 
       - name: Locate ISO artifact
@@ -102,6 +123,7 @@ jobs:
 
       - name: Enforce 2 GiB asset limit
         run: |
+          set -e
           ISO="${{ steps.locate.outputs.iso }}"
           SIZE=$(stat -c%s "$ISO")
           echo "ISO size: $SIZE bytes (limit $MAX_ASSET_BYTES)"
@@ -113,6 +135,7 @@ jobs:
 
       - name: Generate SHA256SUMS
         run: |
+          set -e
           ISO="${{ steps.locate.outputs.iso }}"
           (cd "$(dirname "$ISO")" && sha256sum "$(basename "$ISO")") > out/SHA256SUMS
           cat out/SHA256SUMS
