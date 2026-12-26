@@ -51,7 +51,10 @@ jobs:
 
       - name: Configure ASTRAVEX user, sudo, and services
         run: |
-          sudo tee profile/airootfs/root/astravex-setup.sh >/dev/null <<'EOF'
+          set -e
+          mkdir -p profile/airootfs/root profile/airootfs/etc/systemd/system
+          ln -sf /usr/lib/systemd/system/lightdm.service profile/airootfs/etc/systemd/system/display-manager.service
+          tee profile/airootfs/root/astravex-setup.sh >/dev/null <<'EOF'
           #!/usr/bin/env bash
           set -e
           id astravex &>/dev/null || useradd -m -G wheel,audio,video,storage -s /bin/bash astravex
@@ -66,7 +69,7 @@ jobs:
           systemctl enable lightdm.service || true
           systemctl enable NetworkManager.service || true
           EOF
-          sudo chmod +x profile/airootfs/root/astravex-setup.sh
+          chmod +x profile/airootfs/root/astravex-setup.sh
               
       - name: Build ISO with mkarchiso
         run: |
