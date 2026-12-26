@@ -35,6 +35,8 @@ xorg-server
 xorg-xinit
 lightdm
 lightdm-gtk-greeter
+zenity
+sudo
 xfce4-session
 xfwm4
 xfce4-panel

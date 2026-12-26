@@ -1,0 +1,38 @@
+#!/bin/bash
+
+MARKER="$HOME/.config/astravex-firstboot-done"
+
+# If already completed once, exit immediately
+if [ -f "$MARKER" ]; then
+    exit 0
+fi
+
+# Wait a moment for the XFCE desktop to finish loading
+sleep 2
+
+# Welcome dialog
+zenity --info \
+    --title="Welcome to ASTRAVEX OS" \
+    --text="Welcome to ASTRAVEX OS!\n\nLet's quickly set up your region and timezone. This screen will only appear once." \
+    --width=400
+
+# Let user pick a timezone
+TZ_CHOICE=$(timedatectl list-timezones | zenity --list \
+    --title="Select Your Timezone" \
+    --text="Choose your region / timezone:" \
+    --column="Timezone" \
+    --height=450 --width=400)
+
+if [ -n "$TZ_CHOICE" ]; then
+    # Requires passwordless sudo for timedatectl (we'll enable this in Step 4)
+    sudo timedatectl set-timezone "$TZ_CHOICE"
+fi
+
+# Mark first-boot setup as done forever (until reset)
+mkdir -p "$HOME/.config"
+touch "$MARKER"
+
+zenity --info \
+    --title="Setup Complete" \
+    --text="All set! You can change your region or timezone anytime later from Settings." \
+    --width=380

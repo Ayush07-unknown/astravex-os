@@ -49,6 +49,25 @@ jobs:
           ln -sf /usr/lib/systemd/system/lightdm.service profile/airootfs/etc/systemd/system/display-manager.service
           ln -sf /usr/lib/systemd/system/graphical.target profile/airootfs/etc/systemd/system/default.target
 
+      - name: Configure ASTRAVEX user, sudo, and services
+        run: |
+          sudo tee profile/airootfs/root/astravex-setup.sh >/dev/null <<'EOF'
+          #!/usr/bin/env bash
+          set -e
+          id astravex &>/dev/null || useradd -m -G wheel,audio,video,storage -s /bin/bash astravex
+          echo "astravex:astravex" | chpasswd
+          mkdir -p /home/astravex/.config/autostart
+          cp -rn /etc/skel/. /home/astravex/
+          chown -R astravex:astravex /home/astravex
+          mkdir -p /etc/sudoers.d
+          echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/wheel
+          chmod 440 /etc/sudoers.d/wheel
+          ln -sf /usr/share/zoneinfo/Asia/Kolkata /etc/localtime
+          systemctl enable lightdm.service || true
+          systemctl enable NetworkManager.service || true
+          EOF
+          sudo chmod +x profile/airootfs/root/astravex-setup.sh
+              
       - name: Build ISO with mkarchiso
         run: |
           mkdir -p out

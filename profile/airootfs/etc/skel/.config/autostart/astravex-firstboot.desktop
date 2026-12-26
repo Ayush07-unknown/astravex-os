@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ASTRAVEX First-Boot Setup
+Exec=/usr/local/bin/astravex-firstboot
+OnlyShowIn=XFCE;
+Terminal=false
+StartupNotify=false
