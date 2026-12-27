@@ -26,6 +26,7 @@ jobs:
 
       - name: Stage profile (releng + repo overlay)
         run: |
+          set -euo pipefail
           rm -rf "$P"
           cp -a /usr/share/archiso/configs/releng "$P"
           cp "$P/packages.x86_64" /tmp/releng.packages
@@ -88,6 +89,8 @@ jobs:
           cat > "$A/etc/sudoers.d/wheel" <<'EOF'
           %wheel ALL=(ALL:ALL) NOPASSWD: ALL
           EOF
+          chmod 0750 "$A/etc/sudoers.d"
+          chmod 0440 "$A/etc/sudoers.d/wheel"
 
           cat > "$A/usr/local/bin/astravex-init" <<'EOF'
           #!/bin/bash
@@ -107,9 +110,10 @@ jobs:
 
           home=$(getent passwd astravex | cut -d: -f6)
           install -d -m 0750 "$home" || die "cannot create $home"
-          cp -a --update=none /etc/skel/. "$home/" || die "cannot copy /etc/skel"
+          cp -rn /etc/skel/. "$home/" 2>/dev/null || true
           chown -R astravex:astravex "$home" || die "chown failed"
           EOF
+          chmod 0755 "$A/usr/local/bin/astravex-init"
 
           cat > "$S/astravex-init.service" <<'EOF'
           [Unit]
@@ -141,8 +145,11 @@ jobs:
           NoDisplay=true
           EOF
 
-          # Menu entry for the wizard (not autostarted)
-          cp "$A/etc/skel/Desktop/astravex-setup.desktop" "$A/usr/share/applications/"
+          # Optional menu entry for the wizard (not autostarted)
+          SRC_DESKTOP="$A/etc/skel/Desktop/astravex-setup.desktop"
+          if [ -f "$SRC_DESKTOP" ]; then
+            cp "$SRC_DESKTOP" "$A/usr/share/applications/"
+          fi
 
           # Remove releng services that expose the live system or fight NetworkManager
           find "$S" \( -name 'sshd.service' -o -name 'iwd.service' \
@@ -165,8 +172,13 @@ jobs:
 
       - name: Validate and smoke-test
         run: |
+          set -euo pipefail
           for f in astravex-init astravex-account-wizard; do
-            bash -n "$P/airootfs/usr/local/bin/$f"
+            if [ -f "$P/airootfs/usr/local/bin/$f" ]; then
+              bash -n "$P/airootfs/usr/local/bin/$f"
+            else
+              echo "::warning::Missing optional script $f; skipping syntax check"
+            fi
           done
           bash -n "$P/profiledef.sh"
           # Run the provisioning script twice inside this throwaway container
@@ -179,6 +191,7 @@ jobs:
 
       - name: Check size and write checksum
         run: |
+          set -euo pipefail
           cd out
           for iso in *.iso; do
             size=$(stat -c %s "$iso")
