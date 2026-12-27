@@ -66,6 +66,10 @@ jobs:
           zenity
           virtualbox-guest-utils
           EOF
+          for f in /tmp/releng.packages "$P/packages.x86_64" /tmp/astravex.packages; do
+            sed -i 's/\r$//' "$f"
+            [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ] && echo "" >> "$f"
+          done
           cat /tmp/releng.packages "$P/packages.x86_64" /tmp/astravex.packages \
             | sed 's/#.*//; s/[[:space:]]//g' \
             | grep -v -e '^$' -e '^virtualbox-guest-utils-nox$' \
