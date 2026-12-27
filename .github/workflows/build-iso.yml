@@ -87,6 +87,16 @@ jobs:
             "$A/etc/cloud" "$A/usr/share/applications" \
             "$S/multi-user.target.wants" "$S/lightdm.service.d"
 
+            mkdir -p "$A/etc/lightdm/lightdm.conf.d"
+          cat > "$A/etc/lightdm/lightdm.conf.d/50-astravex.conf" <<'EOF'
+          [Seat:*]
+          greeter-session=lightdm-gtk-greeter
+          user-session=xfce
+          autologin-user=astravex
+          autologin-user-timeout=0
+          session-wrapper=/etc/lightdm/Xsession
+          EOFs
+
           # mkarchiso later rewrites machine-id to "uninitialized", so the
           # firstboot prompt is stopped by the mask and kernel option below.
           : > "$A/etc/machine-id"
@@ -120,6 +130,8 @@ jobs:
           home=$(getent passwd astravex | cut -d: -f6)
           install -d -m 0750 "$home" || die "cannot create $home"
           cp -rn /etc/skel/. "$home/" 2>/dev/null || true
+          rm -f "$home/.Xauthority" "$home/.ICEauthority"
+          chmod 0755 "$home"
           chown -R astravex:astravex "$home" || die "chown failed"
           EOF
           chmod 0755 "$A/usr/local/bin/astravex-init"

@@ -51,6 +51,8 @@ xfce4-docklike-plugin
 thunar
 thunar-archive-plugin
 file-roller
+xorg-xauth
+dbus
 
 # Essentials
 firefox
