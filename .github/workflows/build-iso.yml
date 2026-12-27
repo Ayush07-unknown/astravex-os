@@ -105,6 +105,7 @@ jobs:
           echo 'LANG=C.UTF-8' > "$A/etc/locale.conf"
           echo 'KEYMAP=us' > "$A/etc/vconsole.conf"
 
+          mkdir -p "$A/etc/sudoers.d"
           cat > "$A/etc/sudoers.d/wheel" <<'EOF'
           %wheel ALL=(ALL:ALL) NOPASSWD: ALL
           EOF
