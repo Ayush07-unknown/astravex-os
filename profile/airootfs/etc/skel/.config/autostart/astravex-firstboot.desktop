@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=ASTRAVEX First-Boot Setup
-Exec=/usr/local/bin/astravex-firstboot
-OnlyShowIn=XFCE;
+Version=1.0
+Name=ASTRAVEX Account Setup
+Comment=Create a user and set the timezone (optional)
+Exec=/usr/local/bin/astravex-account-wizard
+Icon=system-users
 Terminal=false
-StartupNotify=false
+Categories=Settings;System;

@@ -2,163 +2,197 @@ name: Build ASTRAVEX ISO
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
+    branches: [main, master]
   workflow_dispatch:
-
-# Keep the ISO under GitHub's 2 GiB asset limit.
-# If your profile grows past this, strip packages or compress with zstd -19.
-env:
-  ISO_NAME: astravex.iso
-  PROFILE_DIR: profile
-  MAX_ASSET_BYTES: 2147483648   # 2 GiB
-
-permissions:
-  contents: write
 
 jobs:
   build:
-    name: Build ISO (archlinux container)
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
       options: --privileged
+    defaults:
+      run:
+        shell: bash
+    env:
+      P: /tmp/astravex-profile
+
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Install build tools
+        run: pacman -Syu --noconfirm --needed archiso git grep sed
 
-      - name: Install archiso + deps
-        run: |
-          set -e
-          pacman -Syu --noconfirm
-          pacman -S --noconfirm archiso dosfstools e2fsprogs squashfs-tools \
-                                  grub efibootmgr mtools cdrtools libisoburn \
-                                  git curl wget
+      - name: Check out repository
+        uses: actions/checkout@v5
 
-      - name: Prepare and normalize ASTRAVEX profile
+      - name: Stage profile (releng + repo overlay)
         run: |
-          set -e
-          if [ ! -d "$PROFILE_DIR" ]; then
-            echo "::error::Profile directory '$PROFILE_DIR' not found in repo."
-            exit 1
+          rm -rf "$P"
+          cp -a /usr/share/archiso/configs/releng "$P"
+          cp "$P/packages.x86_64" /tmp/releng.packages
+          cp -a --remove-destination profile/. "$P/"
+
+          # CRLF -> LF for text files only (-I skips binaries)
+          { grep -rIlZ $'\r' "$P" || true; } | xargs -0 -r sed -i 's/\r$//'
+
+          # Packages: releng list + repo list + required, without duplicates
+          cat > /tmp/astravex.packages <<'EOF'
+          xorg-server
+          xf86-input-libinput
+          xfce4-session
+          xfwm4
+          xfce4-panel
+          xfdesktop
+          xfce4-settings
+          xfce4-terminal
+          xfce4-appfinder
+          xfce4-notifyd
+          xfce4-power-manager
+          xfconf
+          thunar
+          mousepad
+          ttf-dejavu
+          xdg-user-dirs
+          lightdm
+          lightdm-gtk-greeter
+          networkmanager
+          network-manager-applet
+          pipewire
+          pipewire-pulse
+          wireplumber
+          sudo
+          polkit
+          polkit-gnome
+          zenity
+          virtualbox-guest-utils
+          EOF
+          cat /tmp/releng.packages "$P/packages.x86_64" /tmp/astravex.packages \
+            | sed 's/#.*//; s/[[:space:]]//g' \
+            | grep -v -e '^$' -e '^virtualbox-guest-utils-nox$' \
+            | sort -u > /tmp/packages.merged
+          cp /tmp/packages.merged "$P/packages.x86_64"
+
+          A="$P/airootfs"
+          S="$A/etc/systemd/system"
+          mkdir -p "$A/usr/local/bin" "$A/etc/sudoers.d" "$A/etc/xdg/autostart" \
+            "$A/etc/cloud" "$A/usr/share/applications" \
+            "$S/multi-user.target.wants" "$S/lightdm.service.d"
+
+          # mkarchiso later rewrites machine-id to "uninitialized", so the
+          # firstboot prompt is stopped by the mask and kernel option below.
+          : > "$A/etc/machine-id"
+          ln -sfn /dev/null "$S/systemd-firstboot.service"
+          ln -sfn /usr/share/zoneinfo/UTC "$A/etc/localtime"
+          echo 'LANG=C.UTF-8' > "$A/etc/locale.conf"
+          echo 'KEYMAP=us' > "$A/etc/vconsole.conf"
+
+          cat > "$A/etc/sudoers.d/wheel" <<'EOF'
+          %wheel ALL=(ALL:ALL) NOPASSWD: ALL
+          EOF
+
+          cat > "$A/usr/local/bin/astravex-init" <<'EOF'
+          #!/bin/bash
+          # Provision the live user. Safe to run more than once.
+          set -uo pipefail
+          die() { echo "astravex-init: $*" >&2; exit 1; }
+
+          for group in wheel autologin; do
+            getent group "$group" >/dev/null || groupadd -r "$group" || die "cannot create group $group"
+          done
+
+          if ! id astravex >/dev/null 2>&1; then
+            useradd -m -U -k /etc/skel -s /bin/bash astravex || die "useradd failed"
           fi
+          usermod -aG wheel,autologin astravex || die "usermod failed"
+          echo 'astravex:astravex' | chpasswd || die "chpasswd failed"
 
-          rm -rf /tmp/astravex-profile /tmp/work out
-          mkdir -p out
-          cp -r "$PROFILE_DIR" /tmp/astravex-profile
+          home=$(getent passwd astravex | cut -d: -f6)
+          install -d -m 0750 "$home" || die "cannot create $home"
+          cp -a --update=none /etc/skel/. "$home/" || die "cannot copy /etc/skel"
+          chown -R astravex:astravex "$home" || die "chown failed"
+          EOF
 
-          # Normalize CRLF -> LF on text configs/scripts inside the staged profile
-          find /tmp/astravex-profile -type f \
-            \( -name "*.sh" -o -name "*.conf" -o -name "*.desktop" -o -name "*.service" -o -name "hostname" -o -name "profiledef.sh" -o -name "packages.x86_64" \) \
-            -exec sed -i 's/\r$//' {} +
-
-          # Keep machine-id at 0 bytes so systemd skips text firstboot prompts
-          : > /tmp/astravex-profile/airootfs/etc/machine-id
-
-          # Sudoers drop-in for wheel group (permissions also match archiso expectations)
-          mkdir -p /tmp/astravex-profile/airootfs/etc/sudoers.d
-          printf '%s\n' '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' > /tmp/astravex-profile/airootfs/etc/sudoers.d/wheel
-          chmod 750 /tmp/astravex-profile/airootfs/etc/sudoers.d
-          chmod 440 /tmp/astravex-profile/airootfs/etc/sudoers.d/wheel
-
-          # Systemd symlinks for graphical boot + LightDM + NetworkManager
-          mkdir -p /tmp/astravex-profile/airootfs/etc/systemd/system/multi-user.target.wants
-          ln -sf /usr/lib/systemd/system/NetworkManager.service \
-            /tmp/astravex-profile/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
-          ln -sf /usr/lib/systemd/system/lightdm.service \
-            /tmp/astravex-profile/airootfs/etc/systemd/system/display-manager.service
-          ln -sf /usr/lib/systemd/system/graphical.target \
-            /tmp/astravex-profile/airootfs/etc/systemd/system/default.target
-
-          # Fallback one-shot service to provision astravex:astravex before LightDM if missing
-          mkdir -p /tmp/astravex-profile/airootfs/etc/systemd/system /tmp/astravex-profile/airootfs/usr/local/bin
-          cat <<'EOF' > /tmp/astravex-profile/airootfs/etc/systemd/system/astravex-init.service
+          cat > "$S/astravex-init.service" <<'EOF'
           [Unit]
-          Description=ASTRAVEX First-Time User Setup
-          Before=display-manager.service
-          ConditionPathExists=!/etc/astravex-initialized
+          Description=Start ASTRAVEX First-Time User Setup
+          After=local-fs.target systemd-sysusers.service systemd-tmpfiles-setup.service
+          Before=display-manager.service systemd-user-sessions.service
 
           [Service]
           Type=oneshot
-          ExecStart=/usr/local/bin/astravex-init
           RemainAfterExit=yes
+          ExecStart=/bin/bash /usr/local/bin/astravex-init
 
           [Install]
           WantedBy=multi-user.target
           EOF
 
-          cat <<'EOF' > /tmp/astravex-profile/airootfs/usr/local/bin/astravex-init
-          #!/usr/bin/env bash
-          set -e
-          id astravex >/dev/null 2>&1 || useradd -m -G wheel,audio,video,storage -s /bin/bash astravex
-          echo "astravex:astravex" | chpasswd
-          mkdir -p /home/astravex/.config/autostart
-          cp -rn /etc/skel/. /home/astravex/
-          chown -R astravex:astravex /home/astravex
-          ln -sf /usr/share/zoneinfo/Asia/Kolkata /etc/localtime
-          touch /etc/astravex-initialized
+          cat > "$S/lightdm.service.d/10-astravex.conf" <<'EOF'
+          [Unit]
+          Requires=astravex-init.service
+          After=astravex-init.service
           EOF
-          chmod 755 /tmp/astravex-profile/airootfs/usr/local/bin/astravex-init
-          ln -sf /etc/systemd/system/astravex-init.service \
-            /tmp/astravex-profile/airootfs/etc/systemd/system/multi-user.target.wants/astravex-init.service
 
-      - name: Build ISO with mkarchiso
+          cat > "$A/etc/xdg/autostart/astravex-polkit-agent.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=PolicyKit Authentication Agent
+          Exec=/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+          OnlyShowIn=XFCE;
+          NoDisplay=true
+          EOF
+
+          # Menu entry for the wizard (not autostarted)
+          cp "$A/etc/skel/Desktop/astravex-setup.desktop" "$A/usr/share/applications/"
+
+          # Remove releng services that expose the live system or fight NetworkManager
+          find "$S" \( -name 'sshd.service' -o -name 'iwd.service' \
+            -o -name 'reflector.service' -o -name 'systemd-networkd*' \
+            -o -name 'dbus-org.freedesktop.network1.service' \) -delete
+          touch "$A/etc/cloud/cloud-init.disabled"
+          rm -rf "$S/getty@tty1.service.d"
+
+          U=/usr/lib/systemd/system
+          ln -sfn "$U/graphical.target" "$S/default.target"
+          ln -sfn "$U/lightdm.service" "$S/display-manager.service"
+          ln -sfn "$U/NetworkManager.service" "$S/multi-user.target.wants/NetworkManager.service"
+          ln -sfn "$U/vboxservice.service" "$S/multi-user.target.wants/vboxservice.service"
+          ln -sfn /etc/systemd/system/astravex-init.service "$S/multi-user.target.wants/astravex-init.service"
+
+          # Kernel options for every live boot entry
+          mapfile -t boot_cfgs < <(grep -rl 'archisobasedir=' "$P/efiboot" "$P/syslinux" "$P/grub")
+          (( ${#boot_cfgs[@]} )) || { echo "No boot entries found" >&2; exit 1; }
+          sed -i '/archisobasedir=/{/systemd\.firstboot=off/!s/$/ systemd.firstboot=off copytoram=n/}' "${boot_cfgs[@]}"
+
+      - name: Validate and smoke-test
         run: |
-          set -e
-          mkarchiso -v -w /tmp/work -o out /tmp/astravex-profile
+          for f in astravex-init astravex-account-wizard; do
+            bash -n "$P/airootfs/usr/local/bin/$f"
+          done
+          bash -n "$P/profiledef.sh"
+          # Run the provisioning script twice inside this throwaway container
+          bash "$P/airootfs/usr/local/bin/astravex-init"
+          bash "$P/airootfs/usr/local/bin/astravex-init"
+          id astravex
 
-      - name: Locate ISO artifact
-        id: locate
+      - name: Build ISO
+        run: mkarchiso -v -r -w /tmp/astravex-work -o "$GITHUB_WORKSPACE/out" "$P"
+
+      - name: Check size and write checksum
         run: |
-          set -e
-          ISO=$(find out -maxdepth 2 -type f -name '*.iso' | head -n 1)
-          if [ -z "$ISO" ]; then
-            echo "::error::No ISO produced by mkarchiso."
-            ls -lah out || true
-            exit 1
-          fi
-          echo "iso=$ISO" >> "$GITHUB_OUTPUT"
-          echo "Found ISO: $ISO"
-          ls -lah "$ISO"
+          cd out
+          for iso in *.iso; do
+            size=$(stat -c %s "$iso")
+            echo "$iso: $size bytes"
+            (( size < 2147483648 )) || { echo "ISO is 2 GiB or larger" >&2; exit 1; }
+            sha256sum "$iso" > "$iso.sha256"
+          done
 
-      - name: Enforce 2 GiB asset limit
-        run: |
-          set -e
-          ISO="${{ steps.locate.outputs.iso }}"
-          SIZE=$(stat -c%s "$ISO")
-          echo "ISO size: $SIZE bytes (limit $MAX_ASSET_BYTES)"
-          if [ "$SIZE" -gt "$MAX_ASSET_BYTES" ]; then
-            echo "::error::ISO exceeds GitHub's 2 GiB release asset limit."
-            echo "Consider: strip packages, compress with zstd, or split into parts."
-            exit 1
-          fi
-
-      - name: Generate SHA256SUMS
-        run: |
-          set -e
-          ISO="${{ steps.locate.outputs.iso }}"
-          (cd "$(dirname "$ISO")" && sha256sum "$(basename "$ISO")") > out/SHA256SUMS
-          cat out/SHA256SUMS
-
-      - name: Upload ISO artifact
-        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4
+      - name: Upload ISO
+        uses: actions/upload-artifact@v6
         with:
           name: astravex-iso
           path: |
             out/*.iso
-            out/SHA256SUMS
-          retention-days: 14
-
-      - name: Create GitHub Release + upload assets
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            out/*.iso
-            out/SHA256SUMS
-          generate_release_notes: true
-          draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            out/*.sha256
+          compression-level: 0
+          if-no-files-found: error
