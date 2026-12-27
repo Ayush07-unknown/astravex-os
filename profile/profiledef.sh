@@ -23,6 +23,4 @@ file_permissions=(
   ["/usr/local/bin/Installation_guide"]="0:0:755"
   ["/usr/local/bin/livecd-sound"]="0:0:755"
   ["/usr/local/bin/astravex-init"]="0:0:755"
-  ["/usr/local/bin/astravex-account-wizard"]="0:0:755"
-  ["/etc/skel/Desktop/astravex-setup.desktop"]="0:0:755"
 )
