@@ -152,9 +152,9 @@ jobs:
           fi
 
           # Remove releng services that expose the live system or fight NetworkManager
-          find "$S" \( -name 'sshd.service' -o -name 'iwd.service' \
-            -o -name 'reflector.service' -o -name 'systemd-networkd*' \
-            -o -name 'dbus-org.freedesktop.network1.service' \) -delete
+          find "$S" -depth \( -name 'sshd.service' -o -name 'iwd.service' \
+           -o -name 'reflector.service' -o -name 'systemd-networkd*' \
+           -o -name 'dbus-org.freedesktop.network1.service' \) -exec rm -rf {} +
           touch "$A/etc/cloud/cloud-init.disabled"
           rm -rf "$S/getty@tty1.service.d"
 
