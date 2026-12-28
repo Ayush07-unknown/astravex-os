@@ -19,7 +19,7 @@ jobs:
 
     steps:
       - name: Install build tools
-        run: pacman -Syu --noconfirm --needed archiso git grep sed
+        run: pacman -Syu --noconfirm --needed archiso grub git grep sed
 
       - name: Check out repository
         uses: actions/checkout@v5
