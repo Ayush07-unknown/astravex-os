@@ -41,6 +41,9 @@ jobs:
           # Packages: releng list + repo list + required, without duplicates
           cat > /tmp/astravex.packages <<'EOF'
           xorg-server
+          xorg-xinit
+          xorg-xauth
+          dbus
           xf86-input-libinput
           xfce4-session
           xfwm4
@@ -84,10 +87,10 @@ jobs:
           A="$P/airootfs"
           S="$A/etc/systemd/system"
           mkdir -p "$A/usr/local/bin" "$A/etc/sudoers.d" "$A/etc/xdg/autostart" \
-            "$A/etc/cloud" "$A/usr/share/applications" \
+            "$A/etc/lightdm/lightdm.conf.d" "$A/etc/cloud" "$A/usr/share/applications" \
             "$S/multi-user.target.wants" "$S/lightdm.service.d"
 
-            mkdir -p "$A/etc/lightdm/lightdm.conf.d"
+          # Explicit LightDM config
           cat > "$A/etc/lightdm/lightdm.conf.d/50-astravex.conf" <<'EOF'
           [Seat:*]
           greeter-session=lightdm-gtk-greeter
@@ -95,7 +98,7 @@ jobs:
           autologin-user=astravex
           autologin-user-timeout=0
           session-wrapper=/etc/lightdm/Xsession
-          EOFs
+          EOF
 
           # mkarchiso later rewrites machine-id to "uninitialized", so the
           # firstboot prompt is stopped by the mask and kernel option below.
@@ -105,12 +108,13 @@ jobs:
           echo 'LANG=C.UTF-8' > "$A/etc/locale.conf"
           echo 'KEYMAP=us' > "$A/etc/vconsole.conf"
 
-          mkdir -p "$A/etc/sudoers.d"
+          # Always create wheel sudoers drop-in before chmod
           cat > "$A/etc/sudoers.d/wheel" <<'EOF'
           %wheel ALL=(ALL:ALL) NOPASSWD: ALL
           EOF
           chmod 0750 "$A/etc/sudoers.d"
           chmod 0440 "$A/etc/sudoers.d/wheel"
+
           cat > "$A/usr/local/bin/astravex-init" <<'EOF'
           #!/bin/bash
           # Provision the live user. Safe to run more than once.
@@ -128,11 +132,11 @@ jobs:
           echo 'astravex:astravex' | chpasswd || die "chpasswd failed"
 
           home=$(getent passwd astravex | cut -d: -f6)
-          install -d -m 0750 "$home" || die "cannot create $home"
+          install -d -m 0755 "$home" || die "cannot create $home"
           cp -rn /etc/skel/. "$home/" 2>/dev/null || true
           rm -f "$home/.Xauthority" "$home/.ICEauthority"
-          chmod 0755 "$home"
           chown -R astravex:astravex "$home" || die "chown failed"
+          chmod 0755 "$home"
           EOF
           chmod 0755 "$A/usr/local/bin/astravex-init"
 
